@@ -1,0 +1,10 @@
+.DS_Store
+__pycache__/
+*.tmp
+.wrangler/
+node_modules/
+
+# Vietnam-Daten (liegen im Release vn-data, werden als Pages-Artefakt veröffentlicht)
+site/data/vn/
+scraper/.pois-vn-cache/
+tests/_out/

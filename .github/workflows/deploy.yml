@@ -1,0 +1,45 @@
+name: App veröffentlichen
+
+# Bei jeder Änderung an der App: letzte Daten aus dem Release dazulegen und auf GitHub Pages stellen.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["site/**", ".github/workflows/deploy.yml"]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }   # neuester Stand (ein wartender älterer Lauf darf keine neuere App-Version überschreiben)
+      - name: Vietnam-Daten dazulegen (liegen im Release, nicht im Repo)
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          if gh release download vn-data -p vn-data.tar.gz -D /tmp; then
+            tar -xzf /tmp/vn-data.tar.gz -C site/data
+            test -f site/data/vn/index.json && echo '{"ready":true}' > site/data/vn-status.json
+          fi
+          cat site/data/vn-status.json
+      - name: Versionsnummer in Dateinamen (verhindert alte Versionen im Handy-Speicher)
+        run: sed -i "s/__BUILD__/${GITHUB_SHA::8}/g" site/index.html
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: site }
+      - name: Kurz warten (GitHub braucht Zeit, bis das Paket sichtbar ist)
+        run: sleep 20
+      - id: deploy
+        uses: actions/deploy-pages@v4

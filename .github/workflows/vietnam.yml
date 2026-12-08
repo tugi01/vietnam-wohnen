@@ -1,0 +1,114 @@
+name: Ganz Vietnam aktualisieren
+
+# Täglich: Listenseiten (alle Inserate), dann Inseratseiten für die Lage (nur was noch fehlt), dann Kacheln bauen
+# und veröffentlichen. Alles NACHEINANDER, nie zwei Abrufe gleichzeitig.
+# Daten liegen NICHT im Repo, sondern im Release "vn-data" (vn-data.tar.gz = Kacheln + Orte, vn-state.json.gz = Zustand).
+on:
+  schedule:
+    - cron: "0 8 * * *"     # 15:00 Uhr Vietnam
+  workflow_dispatch:
+    inputs:
+      geo_seconds:
+        description: "Sekunden je Lage-Teil (3 Teile). Standard 17000 = 4,7 Stunden"
+        default: "17000"
+
+concurrency:
+  group: vn-crawl
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+jobs:
+  crawl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Letzten Zustand holen
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release download vn-data -p vn-state.json.gz -D . || echo "noch kein Zustand"
+      - name: Listenseiten laden
+        env: { VN_MAX_SECONDS: "18000", VN_DELAY: "2.5" }
+        run: python3 scraper/vn_crawl.py crawl --state vn-state.json.gz --out shards/dp.json.gz
+      - name: Zustand für die nächsten Schritte beilegen
+        run: mkdir -p state && (cp vn-state.json.gz state/ 2>/dev/null || true) && ls -la shards state
+      - uses: actions/upload-artifact@v4
+        with: { name: shard-list, path: shards/, retention-days: 3 }
+      - uses: actions/upload-artifact@v4
+        with: { name: state, path: state/, retention-days: 3, if-no-files-found: ignore }
+
+  geo:
+    needs: crawl
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      max-parallel: 1         # bewusst nur EIN Abruf gleichzeitig
+      matrix:
+        part: [0, 1, 2]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/download-artifact@v4
+        with: { pattern: "shard-*", path: shards, merge-multiple: true }
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with: { name: state, path: . }
+      - name: Lage von den Inseratseiten holen (nur was noch fehlt)
+        env:
+          VN_MAX_SECONDS: "${{ github.event.inputs.geo_seconds || '17000' }}"
+          VN_DELAY: "2.5"
+        run: python3 scraper/vn_crawl.py geo --state vn-state.json.gz --shards shards --out "out/geo-${{ matrix.part }}.json.gz"
+      - uses: actions/upload-artifact@v4
+        with: { name: "shard-geo-${{ matrix.part }}", path: out/, retention-days: 3 }
+
+  build:
+    needs: [crawl, geo]
+    # veröffentlichen, sobald die Liste da ist (auch wenn ein Lage-Teil scheiterte: fehlende Lage folgt am nächsten Tag)
+    if: ${{ always() && needs.crawl.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    concurrency: { group: pages, cancel-in-progress: false }
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }   # immer den NEUESTEN Stand veröffentlichen (sonst überschreibt ein langer Lauf neuere App-Versionen)
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/download-artifact@v4
+        with: { pattern: "shard-*", path: shards, merge-multiple: true }
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with: { name: state, path: . }
+      - name: Orte holen (liegen im Release)
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release download vn-data -p vn-data.tar.gz -D . && tar -xzf vn-data.tar.gz -C site/data || true
+          ls shards
+      - name: Kacheln bauen
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: python3 scraper/vn_crawl.py build --shards shards --state vn-state.json.gz --out site/data/vn
+      - name: Im Release sichern
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          mv site/data/vn/state.json.gz vn-state.json.gz
+          tar -czf vn-data.tar.gz -C site/data vn
+          gh release upload vn-data vn-data.tar.gz vn-state.json.gz --clobber
+          echo '{"ready":true}' > site/data/vn-status.json
+          du -sh site/data/vn
+      - name: Versionsnummer in Dateinamen
+        run: sed -i "s/__BUILD__/${GITHUB_SHA::8}/g" site/index.html
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: site }
+      - run: sleep 20
+      - id: deploy
+        uses: actions/deploy-pages@v4
