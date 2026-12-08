@@ -1,6 +1,8 @@
 name: Weitere Portale aktualisieren
 
-# Täglich: Mogi, Alonhadat, Muaban, Homedy und Rever. Jedes Portal für sich und je Portal immer nur ein Abruf
+# Täglich: Mogi, Muaban, Homedy und Rever. (Alonhadat fehlt mit Absicht: das Portal weist Abrufe von GitHub
+# und Cloudflare mit 429 ab. Das wird nicht umgangen. scraper/portals/alonhadat.py bleibt für den Fall, dass sich das ändert.)
+# Jedes Portal für sich und je Portal immer nur ein Abruf
 # gleichzeitig. Die Ergebnisse landen im Release vn-data, der nächste Lauf von vietnam.yml baut sie in die Kacheln ein.
 on:
   schedule:
@@ -19,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        source: [rever, homedy, muaban, alonhadat, mogi]
+        source: [rever, homedy, muaban, mogi]
     uses: ./.github/workflows/extra-source.yml
     with:
       source: "${{ matrix.source }}"

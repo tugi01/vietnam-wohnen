@@ -100,7 +100,7 @@ const NOT_HOME_TITLE = /^(?!.*\b(?:houses?|villas?|condos?|apartments?|bedrooms?
 // Inserate, deren Originalseite der Detail-Dienst lesen kann (Preis, Fotos, Beschreibung).
 // Alonhadat fehlt mit Absicht: das Portal weist Abrufe aus dem Cloudflare-Netz mit 429 ab, das wird nicht umgangen.
 const DETAIL_URL = /^https:\/\/(?:www\.dotproperty\.com\.vn\/en\/ads\/|mogi\.vn\/.+-id\d+$|homedy\.com\/.+-es\d+$|rever\.vn\/thue\/|muaban\.net\/bat-dong-san\/)/;
-const PORTALS = [[/dotproperty\.com\.vn/, 'DotProperty Vietnam'], [/muaban\.net/, 'Muaban'], [/mogi\.vn/, 'Mogi'], [/alonhadat\.com\.vn/, 'Alonhadat'], [/homedy\.com/, 'Homedy'], [/rever\.vn/, 'Rever']];
+const PORTALS = [[/dotproperty\.com\.vn/, 'DotProperty Vietnam'], [/muaban\.net/, 'Muaban'], [/mogi\.vn/, 'Mogi'], [/homedy\.com/, 'Homedy'], [/rever\.vn/, 'Rever']];
 const srcName = l => l.own ? 'Eigenes Inserat' : (PORTALS.find(p => p[0].test(l.url||'')) || [0, (l.source||'').split(' ')[0] || 'Anbieter'])[1];
 const isHome = l => !(NOT_HOME_URL.test(l.url||'') || (!/dotproperty/.test(l.url||'') && NOT_HOME_TITLE.test(l.title||'')));
 // kompakte Entfernungen [km, min, Name, Straße?] -> {km, min, name, road}
@@ -543,7 +543,7 @@ function renderInfo(){
       <p>Lage genau bekannt: <b>${fmt(cov.exact)}</b> · vorerst nur ungefähr (Bezirksmitte, „Lage ≈“): <b>${fmt(cov.approx)}</b>${cov.nogeo ? ` · noch gar nicht verortet und deshalb nicht gezeigt: <b>${fmt(cov.nogeo)}</b>` : ''}. Fläche bekannt: <b>${fmt(cov.sz)}</b>.</p>
       <p>Neu seit dem letzten Lauf: ${fmt(i.new_since_last)} · entfernt: ${fmt(i.removed_since_last)}</p>
       ${Object.keys(pc).length?`<p>Auf der Karte: ${fmt(pc['Moschee'])} Moscheen · ${fmt(pc['Muay Thai'])} Muay Thai und Boxen · ${fmt(pc['Minimarkt'])} Minimärkte · ${fmt(pc['Markt'])} Märkte · ${fmt(pc['Strand'])} Strände · ${fmt(pc['Einkauf'])} Einkauf · ${fmt(pc['Krankenhaus'])} Krankenhäuser</p>`:''}
-      <p class="muted">${esc(CITIES.vietnam.note)} Quellen: ${esc(Object.keys(i.sources||{}).join(', '))}. Nicht enthalten: Facebook (verbietet automatisches Auslesen), FazWaz Vietnam, Batdongsan und Nhatot (sperren Programme aus). Alonhadat und Muaban nennen keine Koordinaten, ihre Inserate liegen deshalb in der Mitte ihres Bezirks. Von Alonhadat gibt es nur ein Foto und keinen Text, weil das Portal den Abruf der Inseratseite über den Detaildienst abweist. Orte aus OpenStreetMap, dort fehlende Orte fehlen auch hier. Minimarkt heißt: Circle K, GS25, FamilyMart, 7-Eleven, WinMart+ und ähnliche Ketten.</p></section>
+      <p class="muted">${esc(CITIES.vietnam.note)} Quellen: ${esc(Object.keys(i.sources||{}).join(', '))}. Nicht enthalten: Facebook (verbietet automatisches Auslesen), FazWaz Vietnam, Batdongsan und Nhatot (sperren Programme aus), Alonhadat (weist Abrufe aus Rechenzentren ab). Muaban nennt keine Koordinaten, seine Inserate liegen deshalb in der Mitte ihres Bezirks. Orte aus OpenStreetMap, dort fehlende Orte fehlen auch hier. Minimarkt heißt: Circle K, GS25, FamilyMart, 7-Eleven, WinMart+ und ähnliche Ketten.</p></section>
       <section class="panel"><h2>Inserate je Provinz</h2><div class="tablewrap"><table><tr><th>Provinz</th><th>Inserate</th></tr>${pr}</table></div></section>${kl}${settingsPanel()}`;
     return;
   }
