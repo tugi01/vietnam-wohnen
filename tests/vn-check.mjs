@@ -73,8 +73,10 @@ for (const [name, bt] of [['chromium', chromium], ['webkit', webkit]]) {
   await p.click('#fReset'); await p.evaluate(() => closeSheets()); await p.waitForFunction(() => document.querySelector('#filters').hidden); await p.waitForTimeout(300);
   // --- Karte
   await p.click('#tabMap'); await p.waitForTimeout(3000);
-  const m = await p.evaluate(() => ({pins: document.querySelectorAll('.pin').length, txt: [...document.querySelectorAll('.pin')].slice(0, 3).map(x => x.textContent), tiles: document.querySelectorAll('.leaflet-tile-loaded').length, hint: document.querySelector('#mapHint').textContent}));
-  ok(m.pins > 0 && m.txt.every(t => /(Mio|Tsd) ₫/.test(t)), `${name}: Karte mit ${m.pins} Preisschildern, z. B. „${m.txt[0]}“`);
+  const m = await p.evaluate(() => ({pins: document.querySelectorAll('.pin').length, txt: [...document.querySelectorAll('.pin')].slice(0, 3).map(x => x.textContent), tiles: document.querySelectorAll('.leaflet-tile-loaded').length, hint: document.querySelector('#mapHint').textContent,
+    dots: (typeof layer !== 'undefined' && layer ? layer.getLayers().length : 0) + document.querySelectorAll('.bubble').length}));
+  // weit herausgezoomt zeigt die Karte Punkte oder Blasen, nah dran Preisschilder
+  ok(m.pins > 0 ? m.txt.every(t => /(Mio|Tsd) ₫/.test(t)) : m.dots > 0, `${name}: Karte mit ${m.pins} Preisschildern${m.pins ? `, z. B. „${m.txt[0]}“` : ` und ${m.dots} Punkten`} („${m.hint}“)`);
   ok(m.tiles > 0, `${name}: Kartenbild geladen (${m.tiles} Kacheln)`);
   await p.screenshot({path: `${OUT}/vn-map-${name}.png`});
   // --- Infos

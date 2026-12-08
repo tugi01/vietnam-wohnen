@@ -8,6 +8,11 @@ const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 '
 // je Portal: Adressmuster, Cache-Präfix (bei geänderter Ausgabe hochzählen), Parser
 const PORTALS = [
   { re: /^https:\/\/www\.dotproperty\.com\.vn\/en\/ads\/[^?#]+$/, key: 'dv1', parse: parseDotProperty },
+  { re: /^https:\/\/mogi\.vn\/[^?#]+-id\d+$/, key: 'mg1', parse: parseMogi },
+  { re: /^https:\/\/homedy\.com\/[^?#]+-es\d+$/, key: 'hd1', parse: parseHomedy },
+  { re: /^https:\/\/rever\.vn\/thue\/[^?#]+$/, key: 'rv1', parse: parseRever },
+  { re: /^https:\/\/alonhadat\.com\.vn\/[^?#]+-\d+\.html$/, key: 'al1', parse: parseAlonhadat },
+  { re: /^https:\/\/muaban\.net\/bat-dong-san\/[^?#]+$/, key: 'mb1', parse: parseMuaban },
 ];
 
 export default {
@@ -54,7 +59,7 @@ async function detail(url, ctx) {
     ctx.waitUntil(cache.put(key, json(out, 200, 86400)));
     return json(out);
   }
-  if (!r.ok) return json({ ok: false }, 502, 300);     // auch 403/429: nichts umgehen, nur kurz merken
+  if (!r.ok) return json({ ok: false, status: r.status }, 502, 300);     // auch 403/429: nichts umgehen, nur kurz merken
   let d;
   try { d = portal.parse(await r.text(), u); } catch { return json({ ok: false }, 502, 300); }
   if (d === null) {                                    // Seite ohne Inserat (gelöscht/umgeleitet)
@@ -135,4 +140,111 @@ function parseDotProperty(page) {
   return d;
 }
 
-export { parseDotProperty };   // für tests/worker-check.mjs
+// ---------- gemeinsame Helfer der vietnamesischen Portale ----------
+const txt = s => unescapeHtml(String(s || '').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
+const one = (page, re) => { const m = page.match(re); return m ? m[1] : null; };
+const vnNum = s => { const x = parseFloat(String(s).replace(/\./g, '').replace(',', '.')); return x > 0 ? x : null; };   // '1.550' -> 1550, '12,5' -> 12.5
+// '12,5 Triệu/tháng', '3 triệu 300 nghìn', '1 tỷ' -> ₫ je Monat. Spannen: der untere Wert. 'Thỏa thuận' -> null
+function vnPrice(text) {
+  let t = String(text || '').toLowerCase();
+  const rg = t.match(/^\s*([\d.,]+)\s*[-–]\s*[\d.,]+\s*(tỷ|triệu|tr\b|nghìn|ngàn)/);
+  if (rg) t = rg[1] + ' ' + rg[2];
+  let sum = 0, hit = false;
+  for (const m of t.matchAll(/([\d.,]+)\s*(tỷ|triệu|tr\b|nghìn|ngàn)/g)) {
+    const v = vnNum(m[1]); if (v == null) continue;
+    sum += v * ({ 'tỷ': 1e9, 'triệu': 1e6, 'tr': 1e6, 'nghìn': 1e3, 'ngàn': 1e3 })[m[2]]; hit = true;
+  }
+  return hit && sum > 0 ? Math.round(sum) : null;
+}
+const geo = (lat, lng) => (lat && lng && inVietnam(+lat, +lng)) ? { lat: +(+lat).toFixed(6), lng: +(+lng).toFixed(6) } : { lat: null, lng: null };
+const uniq = a => [...new Set(a.filter(Boolean))];
+const furnitureOf = low => /đầy đủ nội thất|full nội thất|nội thất đầy đủ|fully[- ]furnished|full furniture/.test(low) ? 'Fully furnished'
+  : /không nội thất|nhà trống|unfurnished/.test(low) ? 'Unfurnished' : null;
+function base(d) {
+  const desc = cut(d.description || '', 1500);
+  return { price: d.price || null, size: d.size || null, beds: d.beds ?? null, baths: d.baths ?? null, built: null, built_src: null,
+    pool: poolOf(desc, false), furniture: furnitureOf(desc.toLowerCase()), images: uniq(d.images || []).slice(0, 12), description: desc,
+    available: null, pets: null, updated: d.updated || null, posted: d.posted || null, ...geo(d.lat, d.lng) };
+}
+const dmy = s => { const m = String(s || '').match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : null; };
+
+// ---------- Mogi ----------
+function parseMogi(page) {
+  if (!/info-content-body|id="top-media"/.test(page)) return null;
+  const info = {};
+  for (const m of page.matchAll(/<div class="info-attr clearfix">\s*<span>([\s\S]*?)<\/span>\s*<span>([\s\S]*?)<\/span>/g)) info[txt(m[1])] = txt(m[2]);
+  const images = [...page.matchAll(/<div class="media-item">\s*<img[^>]*?(?:data-src|src)="(https?:\/\/[^"]+)"/g)].map(m => unescapeHtml(m[1]));
+  const g = page.match(/google\.com\/maps\/embed\/v1\/place\?[^"]*?[?&;]q=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/);
+  const n = one(page, /Data:\{"price":([\d.]+)/);
+  const m2 = k => { const m = (info[k] || '').match(/^([\d.,]+)\s*m/); return m ? vnNum(m[1]) : null; };
+  return base({ price: n ? Math.round(parseFloat(n)) : vnPrice(txt(one(page, /<div class="main-info">[\s\S]*?<div class="price">([\s\S]*?)<\/div>/))),
+    size: m2('Diện tích sử dụng') || m2('Diện tích đất'), beds: parseInt(info['Phòng ngủ'], 10) || null, baths: parseInt(info['Nhà tắm'], 10) || null,
+    images, description: htmlText(one(page, /<div class="info-content-body">([\s\S]*?)<\/div>/)), posted: dmy(info['Ngày đăng']),
+    lat: g && g[1], lng: g && g[2] });
+}
+
+// ---------- Homedy ----------
+function parseHomedy(page) {
+  const body = page.slice(Math.max(0, page.indexOf('<body')));
+  if (!/class="short-item"|description readmore/.test(body)) return null;
+  const pairs = re => { const o = {}; for (const m of body.matchAll(re)) o[txt(m[1])] = txt(m[2]); return o; };
+  const short = pairs(/<div class="short-item">\s*<span>([\s\S]*?)<\/span>\s*<strong>([\s\S]*?)<\/strong>/g);
+  const info = pairs(/class="lb-code">([\s\S]*?)<\/p>\s*<p class="code">([\s\S]*?)<\/p>/g);
+  const sz = (short['Diện tích'] || '').match(/([\d.,]+)/);
+  const g = page.match(/_latitude\s*=\s*Number\((-?[\d.]+)\);\s*var _longtitude\s*=\s*Number\((-?[\d.]+)\)/);
+  const title = txt(one(body, /<h1>([\s\S]*?)<\/h1>/));
+  const bm = title.match(/(\d+)\s*(?:pn|p\.? ?ngủ|phòng ngủ)/i);
+  return base({ price: vnPrice(short['Giá']), size: sz ? vnNum(sz[1]) : null, beds: bm ? +bm[1] : null,
+    images: [...body.matchAll(/<a href="(https:\/\/img\.homedy\.com\/store\/images\/[^"]+)"/g)].map(m => m[1]),
+    description: htmlText(one(body, /<div class="description readmore"[^>]*>([\s\S]*?)<\/div>/)), posted: dmy(info['Ngày đăng']),
+    lat: g && g[1], lng: g && g[2] });
+}
+
+// ---------- Rever ----------
+function parseRever(page) {
+  const i = page.indexOf('<input name="lat" type="hidden"');
+  if (i < 0) return null;
+  const f = {};
+  for (const m of page.slice(Math.max(0, i - 6000), i + 1500).matchAll(/<input name="([^"]+)" type="hidden" value="([^"]*)"/g)) f[m[1]] = unescapeHtml(m[2]);
+  return base({ price: /^\d+$/.test(f.price || '') && +f.price > 0 ? +f.price : vnPrice(f['price-format']), size: parseFloat(f.area) || null,
+    beds: /^\d+$/.test(f['num-bed-room'] || '') ? +f['num-bed-room'] : null,
+    images: [...page.matchAll(/data-fancybox="listing-gallery"\s+data-src="(https:\/\/photo\.rever\.vn\/[^"]+)"/g)].map(m => m[1]),
+    description: htmlText(one(page, /<p class="summary">([\s\S]*?)<\/p>/)),
+    updated: dmy(one(page, /listing-date-updated">[\s\S]*?<strong>(\d{2}\/\d{2}\/\d{4})<\/strong>/)), lat: f.lat, lng: f.lon });
+}
+
+// ---------- Alonhadat ----------
+function parseAlonhadat(page) {
+  const a = page.indexOf('<article class="property"');
+  if (a < 0) return null;
+  const art = page.slice(a);
+  const rows = {};
+  for (const m of page.matchAll(/<td>([^<]{2,30})<\/td><td>([\s\S]*?)<\/td>/g)) rows[txt(m[1])] = txt(m[2]);
+  const sz = art.match(/itemprop='floorSize'[\s\S]*?itemprop='value'>([\d.,]+)</);
+  const pr = art.match(/itemprop='price' value='(\d*)'/);
+  const sec = one(art, /<section class='images'>([\s\S]*?)<\/section>/) || '';
+  const g = page.match(/ViewPropertyInFrame\(\s*["']?(-?\d+\.\d+)["']?\s*,\s*["']?(-?\d+\.\d+)/);
+  return base({ price: pr && +pr[1] > 0 ? +pr[1] : null, size: sz ? vnNum(sz[1]) : null, beds: /^\d+$/.test(rows['Số phòng ngủ'] || '') ? +rows['Số phòng ngủ'] : null,
+    images: [...sec.matchAll(/<img class='limage'[^>]*src='([^']+)'/g)].map(m => m[1].startsWith('http') ? m[1] : 'https://alonhadat.com.vn' + m[1]),
+    description: htmlText(one(art, /<p itemprop='description'>([\s\S]*?)<\/p>/)),
+    posted: one(art, /itemprop='datePosted' datetime='(\d{4}-\d{2}-\d{2})'/), lat: g && g[1], lng: g && g[2] });
+}
+
+// ---------- Muaban ----------
+function parseMuaban(page) {
+  const m = page.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
+  const c = m ? JSON.parse(m[1])?.props?.pageProps?.classified : null;
+  if (!c || !c.id || c.is_expired) return null;
+  let size = null, beds = null;
+  for (const a of c.attributes || []) {
+    const v = a.value || ''; let x;
+    if (size == null && (x = v.match(/^\s*([\d.,]+)\s*m²/))) size = vnNum(x[1]);
+    if (beds == null && (x = v.match(/^\s*(\d+)\s*PN\b/))) beds = +x[1];
+  }
+  const ll = String(c.lat_lng || '').match(/^\s*(-?\d+(?:\.\d+)?)\s*[,; ]\s*(-?\d+(?:\.\d+)?)\s*$/);
+  return base({ price: c.price || null, size, beds, images: (c.images || []).map(i => i && i.url),
+    description: htmlText(String(c.body || '').replace(/<div class="phone-wrapper">[\s\S]*?<\/div>/g, '')),
+    posted: (c.created_at || '').slice(0, 10) || null, updated: (c.publish_at || '').slice(0, 10) || null, lat: ll && ll[1], lng: ll && ll[2] });
+}
+
+export { parseDotProperty, parseMogi, parseHomedy, parseRever, parseAlonhadat, parseMuaban, vnPrice };   // für Tests

@@ -38,7 +38,7 @@ const TH = {
     if(d.price && d.price >= 800000 && d.price <= 400000000 && d.price !== l.price){ l.price_list = l.price; l.price = d.price; }
     if(d.price) l.priceChecked = true;
     if(d.size) l.size = d.size; if(d.built){ l.built = d.built; l.built_src = d.built_src; }
-    if(d.beds != null && l.beds == null) l.beds = d.beds; if(d.baths != null) l.baths = d.baths;
+    if(d.beds != null && l.beds == null) l.beds = d.beds; if(d.posted && !l.posted) l.posted = d.posted; if(d.seller && !l.seller) l.seller = d.seller; if(d.baths != null) l.baths = d.baths;
     if(d.rooms?.length) l.rooms = d.rooms;
     if(d.pool !== undefined && d.pool !== null) l.pool = d.pool;
     if(d.furniture) l.furniture = d.furniture; if(d.images?.length && d.images.length >= (l.images||[]).length) l.images = d.images;

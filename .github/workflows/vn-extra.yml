@@ -1,0 +1,26 @@
+name: Weitere Portale aktualisieren
+
+# Täglich: Mogi, Alonhadat, Muaban, Homedy und Rever. Jedes Portal für sich und je Portal immer nur ein Abruf
+# gleichzeitig. Die Ergebnisse landen im Release vn-data, der nächste Lauf von vietnam.yml baut sie in die Kacheln ein.
+on:
+  schedule:
+    - cron: "0 20 * * *"    # 03:00 Uhr Vietnam
+  workflow_dispatch:
+    inputs:
+      geo_seconds:
+        description: "Sekunden je Lage-Teil (Mogi 2 Teile, Homedy 1 Teil). Standard 17000 = 4,7 Stunden"
+        default: "17000"
+
+permissions:
+  contents: write
+
+jobs:
+  portal:
+    strategy:
+      fail-fast: false
+      matrix:
+        source: [rever, homedy, muaban, alonhadat, mogi]
+    uses: ./.github/workflows/extra-source.yml
+    with:
+      source: "${{ matrix.source }}"
+      geo_seconds: "${{ github.event.inputs.geo_seconds || '17000' }}"

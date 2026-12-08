@@ -282,13 +282,13 @@ def geo_order(base, geo):
     have = {}
     for k, it in base.items():
         if geo.get(k):
-            d = (it.get("prov"), C.slug(it.get("area") or ""))
+            d = (it.get("prov"), C.area_key(it.get("area") or ""))
             have[d] = have.get(d, 0) + 1
     todo = [it for k, it in base.items() if k not in geo]
     todo.sort(key=lambda it: (0 if it.get("fresh") else 1, it["id"]))
     seed, rest = [], []
     for it in todo:
-        d = (it.get("prov"), C.slug(it.get("area") or ""))
+        d = (it.get("prov"), C.area_key(it.get("area") or ""))
         if have.get(d, 0) < 3:
             have[d] = have.get(d, 0) + 1
             seed.append(it)
@@ -535,14 +535,14 @@ def cmd_build(a):
         if it.get("lat") is not None and it.get("lng") is not None and it.get("prov"):
             pc.setdefault(it["prov"], []).append((it["lat"], it["lng"]))
             if it.get("area"):
-                dc.setdefault((it["prov"], C.slug(it["area"])), []).append((it["lat"], it["lng"]))
+                dc.setdefault((it["prov"], C.area_key(it["area"])), []).append((it["lat"], it["lng"]))
     centers = {k: med(v) for k, v in pc.items()}
     dcenters = {k: med(v) for k, v in dc.items() if len(v) >= 3}
     nogeo = approx = 0
     located = []
     for it in items:
         if it.get("lat") is None or it.get("lng") is None:
-            c = dcenters.get((it.get("prov"), C.slug(it.get("area") or ""))) or centers.get(it.get("prov"))
+            c = dcenters.get((it.get("prov"), C.area_key(it.get("area") or ""))) or centers.get(it.get("prov"))
             if not c:
                 nogeo += 1
                 continue

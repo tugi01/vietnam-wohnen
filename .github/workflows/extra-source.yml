@@ -1,0 +1,72 @@
+name: Ein weiteres Portal lesen
+
+# Wird von vn-extra.yml je Portal aufgerufen. Schritte NACHEINANDER: Liste, dann (nur Mogi und Homedy) die Lage
+# von den Inseratseiten in zwei Teilen. Der Stand liegt als vn-extra-<portal>.json.gz im Release vn-data.
+on:
+  workflow_call:
+    inputs:
+      source: { required: true, type: string }
+      geo_seconds: { required: false, type: string, default: "17000" }
+
+permissions:
+  contents: write
+
+concurrency:
+  group: "vn-extra-${{ inputs.source }}"
+  cancel-in-progress: false
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Letzten Stand holen
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release download vn-data -p "vn-extra-${{ inputs.source }}.json.gz" -D . || echo "noch kein Stand"
+      - name: Listenseiten laden
+        env: { VN_MAX_SECONDS: "18000", VN_DELAY: "2.5" }
+        run: python3 scraper/vn_extra.py --source "${{ inputs.source }}" --state "vn-extra-${{ inputs.source }}.json.gz" --phase list
+      - name: Im Release sichern
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release upload vn-data "vn-extra-${{ inputs.source }}.json.gz" --clobber
+
+  geo1:
+    needs: list
+    if: ${{ inputs.source == 'mogi' || inputs.source == 'homedy' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Stand holen
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release download vn-data -p "vn-extra-${{ inputs.source }}.json.gz" -D .
+      - name: Lage von den Inseratseiten holen (nur was noch fehlt)
+        env: { VN_MAX_SECONDS: "${{ inputs.geo_seconds }}", VN_DELAY: "2.5" }
+        run: python3 scraper/vn_extra.py --source "${{ inputs.source }}" --state "vn-extra-${{ inputs.source }}.json.gz" --phase geo
+      - name: Im Release sichern
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release upload vn-data "vn-extra-${{ inputs.source }}.json.gz" --clobber
+
+  geo2:
+    needs: geo1
+    if: ${{ inputs.source == 'mogi' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Stand holen
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release download vn-data -p "vn-extra-${{ inputs.source }}.json.gz" -D .
+      - name: Lage von den Inseratseiten holen (zweiter Teil)
+        env: { VN_MAX_SECONDS: "${{ inputs.geo_seconds }}", VN_DELAY: "2.5" }
+        run: python3 scraper/vn_extra.py --source "${{ inputs.source }}" --state "vn-extra-${{ inputs.source }}.json.gz" --phase geo
+      - name: Im Release sichern
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release upload vn-data "vn-extra-${{ inputs.source }}.json.gz" --clobber

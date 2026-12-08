@@ -85,11 +85,9 @@ def slug(name: str) -> str:
 PROV_ALIAS = {
     "ho-chi-minh": "ho-chi-minh", "ho-chi-minh-city": "ho-chi-minh", "tp-ho-chi-minh": "ho-chi-minh",
     "tp-hcm": "ho-chi-minh", "hcm": "ho-chi-minh", "sai-gon": "ho-chi-minh", "saigon": "ho-chi-minh",
-    "thanh-pho-ho-chi-minh": "ho-chi-minh",
-    "hanoi": "ha-noi", "ha-noi": "ha-noi", "thanh-pho-ha-noi": "ha-noi",
-    "danang": "da-nang", "da-nang": "da-nang", "thanh-pho-da-nang": "da-nang",
-    "haiphong": "hai-phong", "thanh-pho-hai-phong": "hai-phong", "thanh-pho-can-tho": "can-tho",
-    "thua-thien-hue": "hue", "thanh-pho-hue": "hue", "hue": "hue",
+    "tphcm": "ho-chi-minh", "hcmc": "ho-chi-minh", "ho-chi-minh-stadt": "ho-chi-minh",
+    "hanoi": "ha-noi", "ha-noi": "ha-noi", "danang": "da-nang", "da-nang": "da-nang",
+    "haiphong": "hai-phong", "thua-thien-hue": "hue", "hue": "hue", "tt-hue": "hue",
     "ba-ria-vung-tau": "ba-ria-vung-tau", "vung-tau": "ba-ria-vung-tau", "ba-ria": "ba-ria-vung-tau",
     "daklak": "dak-lak", "dac-lak": "dak-lak", "dak-nong": "dak-nong", "dac-nong": "dak-nong",
 }
@@ -101,8 +99,16 @@ PROV_NAME = {"ho-chi-minh": "Ho-Chi-Minh-Stadt", "ha-noi": "Hanoi", "da-nang": "
 
 
 def prov_key(name: str) -> str:
-    k = re.sub(r"^(tinh|province)-|-(province|city)$", "", slug(name))
+    k = slug(name)
+    k = re.sub(r"^(tinh|thanh-pho|tp|province)-|-(province|city)$", "", k)
     return PROV_ALIAS.get(k, k)
+
+
+def area_key(name: str) -> str:
+    """Bezirk über alle Portale gleich: 'Quận Sơn Trà', 'Son Tra District', 'Son Tra' -> 'son-tra'; 'Quận 3', 'District 3' -> '3'."""
+    k = slug(re.split(r" - | \(", name or "")[0])
+    k = re.sub(r"^(quan|huyen|thi-xa|thanh-pho|tp|tx|q|h|district|town|city)-", "", k)
+    return re.sub(r"-(district|town|city)$", "", k)
 
 
 def prov_name(key: str) -> str:
