@@ -6,7 +6,7 @@ const { webkit, chromium } = createRequire(process.env.PW_FROM || '/Users/tugrul
 const URL = process.env.URL || 'http://127.0.0.1:8770/', OUT = process.env.OUT || '/tmp', PROV = process.env.PROV || '';
 let fails = 0; const ok = (c, m) => { console.log((c ? '✓ ' : '✗ ') + m); if(!c) fails++; };
 // eigene Texte der App: kein Strich als Satzzeichen, kein Semikolon. Fremde Inhalte (Titel, Beschreibung, Ortsnamen) bleiben unberührt.
-const punct = () => { const skip = '.title,.cdesc,.csights,.dchip,#dTitle,.ddesc,.leaflet-container,.plhits,dd,.srcline,.tag.area,.regionbar b,.provs,.placebar,.plrow,.plmine,table';
+const punct = () => { const skip = '.title,.cdesc,.csights,.dchip,#dTitle,.ddesc,p.desc,.leaflet-container,.plhits,dd,.srcline,.tag.area,.regionbar b,.provs,.placebar,.plrow,.plmine,table';
   const out = []; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for(let n; (n = w.nextNode());){ const el = n.parentElement; if(!el || el.closest(skip) || el.closest('script,style') || !el.getClientRects().length) continue;
     const t = n.textContent; if(/[–—;]| - /.test(t)) out.push(t.trim().slice(0, 80)); }

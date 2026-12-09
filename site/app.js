@@ -300,9 +300,17 @@ function filtered(onlyFav=false){
   return {rows, hidden};
 }
 
+// Fotos, die das Portal nicht mehr ausliefert (Homedy antwortet dann mit leerer Datei): Bild entfernen, ohne Bild Platzhalter
+const BADIMG = new Set(), goodPics = l => (l.images||[]).filter(u => !BADIMG.has(imgSrc(u,640)));
+document.addEventListener('error', e => {
+  const im = e.target; if(!im || im.tagName !== 'IMG') return;
+  const box = im.closest('[data-gal], .gallery'); if(!box) return;
+  BADIMG.add(im.getAttribute('src')); im.remove();
+  if(!box.querySelector('img')){ const m = box.closest('.media') || box; m.outerHTML = box.matches('.gallery') ? '' : '<div class="noimg">🏠</div>'; }
+}, true);
 function card(l){
   const a = ageInfo(l, new Date(DATA.generated));
-  const pics = (l.images||[]).slice(0,6);
+  const pics = goodPics(l).slice(0,6);
   const img = pics.length ? `<div class="media"><div class="cgal" data-gal>${pics.map((u,i)=>`<img loading="lazy" ${i?'data-src':'src'}="${esc(imgSrc(u,640))}" decoding="async" alt="Foto ${i+1} von ${pics.length}" draggable="false">`).join('')}</div>
       ${pics.length>1?`<div class="cdots" aria-hidden="true">${pics.map((_,i)=>`<i class="${i?'':'on'}"></i>`).join('')}</div><span class="ccount">1/${pics.length}</span>
       <button class="cnav prev" data-nav="-1" aria-label="Vorheriges Foto">‹</button><button class="cnav next" data-nav="1" aria-label="Nächstes Foto">›</button>`:''}</div>` : `<div class="noimg">🏠</div>`;
@@ -357,8 +365,9 @@ function render(){
   const onlyFav = view==='fav';
   if(DATA.th && !onlyFav && view!=='map' && view!=='info'){
     const inView = TH.bounds ? TH.countIn(TH.bounds) : 0;
-    if(!TH.bounds || inView > TH.LOAD_LIMIT || !TH.listingsIn(TH.bounds).length && !TH.loadingT.size){
-      $('#summary').textContent = TH.bounds && inView > TH.LOAD_LIMIT ? `${fmt(inView)} Inserate im Kartenausschnitt. Bitte näher heranzoomen oder eine Gegend wählen` : `${fmt(TH.idx?.count||0)} Mietinserate in ganz Vietnam`;
+    const over = TH.bounds && TH.over(TH.bounds);
+    if(!TH.bounds || over || !TH.listingsIn(TH.bounds).length && !TH.loadingT.size){
+      $('#summary').textContent = over ? `${fmt(inView)} Inserate im Kartenausschnitt. Bitte näher heranzoomen oder eine Gegend wählen` : `${fmt(TH.idx?.count||0)} Mietinserate in ganz Vietnam`;
       $('#list').innerHTML = thPicker(); return;
     }
   }
@@ -426,7 +435,7 @@ function photoPump(){
 }
 function refreshCard(l){
   const el = document.querySelector(`.card[data-id="${CSS.escape(l.id)}"]`); if(!el) return;
-  if(!l.price_list && !l.gone && (l.images||[]).length === el.querySelectorAll('[data-gal] img').length && (!l.description || el.querySelector('.cdesc'))) return;   // nichts geändert
+  if(!l.price_list && !l.gone && Math.min(6, goodPics(l).length) === el.querySelectorAll('[data-gal] img').length && (!l.description || el.querySelector('.cdesc'))) return;   // nichts geändert
   const wasOpen = el.querySelector('.cdesc.open'), pos = el.querySelector('[data-gal]')?.scrollLeft || 0;
   const x = document.createElement('div'); x.innerHTML = card(l); const nu = x.firstElementChild; el.replaceWith(nu); bindGalleries();
   if(wasOpen){ const box = nu.querySelector('.cdesc'); box?.classList.add('open'); if(box){ box.querySelector('p').textContent = fmtDesc(l.description || l.desc); const mb = box.querySelector('.morebtn'); if(mb) mb.textContent = 'Weniger ▴'; } }
@@ -462,7 +471,7 @@ async function thMoved(){
   map._fromGoTo = false; TH.bounds = q;
   state.thView = {c:[map.getCenter().lat, map.getCenter().lng], z:map.getZoom()}; save();
   const n = TH.countIn(q);
-  if(n <= TH.LOAD_LIMIT){ await TH.ensureTiles(q); }
+  if(!TH.over(q)){ await TH.ensureTiles(q); }
   if(map.getZoom() >= 10 && await TH.ensurePois(q)){ DATA.pois = TH.poisIn(q); buildPoiLayers(); syncLayers(); }
   else { DATA.pois = []; buildPoiLayers(); syncLayers(); }
   if(DATA.th) render();
@@ -492,7 +501,7 @@ function drawMap(rows){
   if(DATA.th){
     thBubbles.clearLayers();
     const q = TH.bounds || thBoundsOf(map), n = TH.countIn(q);
-    if(n > TH.LOAD_LIMIT || map.getZoom() < 9){
+    if(TH.over(q) || map.getZoom() < 9){
       // Übersicht: Zahl der Inserate pro Provinz (herausgezoomt) bzw. pro Kachel
       const groups = map.getZoom() < 9 ? (TH.idx?.provinces||[]).map(p=>({lat:p.lat,lng:p.lng,n:p.n,name:p.name})) :
         TH.tilesIn(q).map(t=>({lat:(t.b[0]+t.b[2])/2, lng:(t.b[1]+t.b[3])/2, n:t.n}));
@@ -922,7 +931,7 @@ async function loadCity(city){
       const i = await TH.loadIndex(); if(city !== CITY) return;
       DATA = { th:true, generated:i.generated, fx:i.fx, count:i.count, listings:[], pois:[] };
       if(state.thView && !TH.bounds){ const v = state.thView; const k = 360/Math.pow(2, v.z)/1.2; TH.bounds = [v.c[0]-k/2.6, v.c[1]-k/2.2, v.c[0]+k/2.6, v.c[1]+k/2.2]; }
-      if(TH.bounds && TH.countIn(TH.bounds) <= TH.LOAD_LIMIT) await TH.ensureTiles(TH.bounds);
+      if(TH.bounds && !TH.over(TH.bounds)) await TH.ensureTiles(TH.bounds);
     } else {
       const r = await fetch(`data/${city}/listings.json`, {cache:'no-cache'});
       if(!r.ok) throw new Error(r.status);
@@ -941,7 +950,7 @@ async function loadCity(city){
 // Gegend wählen (Thailand-Modus): größte Inserats-Dichte um den Provinz-Mittelpunkt
 async function goTo(lat, lng, prov, maxKm = 60){   // eigene Orte: nur der Ort selbst (max. ~12 km), nicht die halbe Provinz
   let km = 6; while(km * 1.6 <= maxKm && TH.countIn(TH.around(lat,lng,km)) < 150) km *= 1.6;
-  while(km > 2 && TH.countIn(TH.around(lat,lng,km)) > TH.LOAD_LIMIT) km /= 1.6;
+  while(km > 0.5 && TH.over(TH.around(lat,lng,km))) km /= 1.25;
   TH.bounds = TH.around(lat, lng, km);
   const z = Math.max(9, Math.min(15, Math.round(Math.log2(40000 / (km*2.2)))));
   state.thView = {c:[lat,lng], z}; save();

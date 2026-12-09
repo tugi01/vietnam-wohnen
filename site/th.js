@@ -17,6 +17,11 @@ const TH = {
   },
   inter(b, q){ return !(b[2] < q[0] || b[0] > q[2] || b[3] < q[1] || b[1] > q[3]); },
   tilesIn(q){ return (TH.idx?.tiles || []).filter(t => TH.inter(t.b, q)); },
+  // zu viel für Liste und Karte? Viele Inserate ohne genaue Lage liegen gestapelt in der Bezirksmitte (eine Kachel kann
+  // dann über 20.000 Inserate tragen). Solche Stapel lassen sich nicht wegzoomen, deshalb zählt zusätzlich, wie viele
+  // Kacheln geladen werden müssten: wenige Kacheln gehen immer, auch wenn sie groß sind.
+  over(q){ if(TH.countIn(q) <= TH.LOAD_LIMIT) return false;
+    const ts = TH.tilesIn(q); return ts.length > 24 || ts.reduce((s,t) => s + t.n, 0) > 35000; },
   // geschätzte Zahl im Ausschnitt: je Kachel anteilig nach überlappender Fläche (ganze Kacheln überschätzen stark)
   countIn(q){ return Math.round(TH.tilesIn(q).reduce((s,t)=>{ const b=t.b, a=(b[2]-b[0])*(b[3]-b[1]) || 1e-9;
     const o=Math.max(0, Math.min(b[2],q[2])-Math.max(b[0],q[0])) * Math.max(0, Math.min(b[3],q[3])-Math.max(b[1],q[1]));
