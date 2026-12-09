@@ -187,7 +187,7 @@ def fetch_cell(lat, lng, refresh=False):
 RX_MOSQUE = re.compile(r"masjid|mosque|hồi giáo", re.I)
 RX_MUAY_SPORT = re.compile(r"muay_thai|boxing|kickboxing|thai_boxing|mma")
 RX_MUAY_NAME = re.compile(r"muay ?thai|boxing|kickbox|\bmma\b", re.I)
-RX_MUAY_BAD = re.compile(r"hotel|resort|shop|store|restaurant|bar$|khách sạn", re.I)
+RX_MUAY_BAD = re.compile(r"hotel|resort|shop|store|restaurant|bar$|khách sạn|cà phê|cafe|coffee|quán", re.I)
 RX_SHOP = re.compile(r"^(supermarket|mall|department_store|wholesale)$")
 # Ketten mit einheitlichem Sortiment und langen Öffnungszeiten (was in Thailand der 7-Eleven ist)
 CHAINS = [("Circle K", r"circle ?k"), ("GS25", r"gs ?25"), ("FamilyMart", r"family ?mart"), ("7-Eleven", r"7[- ]?eleven|7-11"),

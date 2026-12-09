@@ -341,3 +341,8 @@ select{-webkit-appearance:none;appearance:none;min-height:44px;font-size:16px;co
 .dchip.dtv b,.dtvtag{font-weight:800;letter-spacing:.2px}
 .dtvtag{background:#f5b301;color:#1b1300;border-radius:4px;padding:0 4px;font-size:.78em}
 dt.dtvrow{font-weight:700}
+
+/* Originaltitel unter der deutschen Übersetzung */
+.otitle{margin:-6px 0 8px;font-size:.74rem;line-height:1.25;color:var(--muted,#6b7280);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.otitle.full{white-space:normal;margin:-4px 0 10px}
+.trl{margin:6px 0 10px}

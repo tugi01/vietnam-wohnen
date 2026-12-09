@@ -308,6 +308,11 @@ document.addEventListener('error', e => {
   BADIMG.add(im.getAttribute('src')); im.remove();
   if(!box.querySelector('img')){ const m = box.closest('.media') || box; m.outerHTML = box.matches('.gallery') ? '' : '<div class="noimg">🏠</div>'; }
 }, true);
+// Titel auf Deutsch (vi.js, Fachwörterbuch), das Original steht klein darunter
+const deTitle = l => { if(l._de === undefined) l._de = (typeof viTitle === 'function' && viTitle(l.title)) || null; return l._de; };
+const showTitle = l => deTitle(l) || l.title;
+const VI_TEXT = /[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i;
+const gTranslate = t => `https://translate.google.com/?sl=vi&tl=de&op=translate&text=${encodeURIComponent(String(t).replace(/\s+/g,' ').slice(0,1800))}`;
 function card(l){
   const a = ageInfo(l, new Date(DATA.generated));
   const pics = goodPics(l).slice(0,6);
@@ -319,13 +324,13 @@ function card(l){
   // alle Entfernungen direkt in der Liste (bei grober Lage nur „ca.“)
   const distTxt = DISTCATS.filter(k=>d[k]).map(k=>`<span class="dchip${k==='Muay Thai' && d.DTV && d.DTV.name===d[k].name ? ' dtv' : ''}" title="${esc(k==='Muay Thai' ? GYM_LABEL : k)}: ${esc(d[k].name||'')}${k==='Muay Thai' && SHOW_SPORT ? ' ('+esc(gymSport(d[k]))+')' : ''}">${TXTICON(k)} ${k==='Muay Thai' ? esc(gymSport(d[k]).split(', ').slice(0,2).join(', '))+' ' : ''}${l.approx?'ca. ':''}${String(d[k].km).replace('.',',')} km${d[k].min!=null && !l.approx?` <small>${d[k].min} min</small>`:''}${k==='Muay Thai' && d.DTV && d.DTV.name===d[k].name ? ' <b>DTV</b>' : ''}</span>${k==='Muay Thai' && d.DTV && d.DTV.name!==d[k].name && d.DTV.km<=40 ? `<span class="dchip dtv" title="Nächstes Gym mit DTV: ${esc(d.DTV.name)}">🥊 <b>DTV</b> ${l.approx?'ca. ':''}${String(d.DTV.km).replace('.',',')} km</span>` : ''}`).join('');
   const sg = nearSights(l, 2, 15);
-  return `<article class="card" data-id="${esc(l.id)}" tabindex="0" aria-label="${esc(l.title)}">
+  return `<article class="card" data-id="${esc(l.id)}" tabindex="0" aria-label="${esc(showTitle(l))}">
     ${img}
     <div class="badges">${l.seller==='Eigentümer'?'<span class="badge owner">Eigentümer</span>':''}${l.approx&&!l.own&&l.lat!=null?'<span class="badge approx" title="Lage nur ungefähr: bisher ist nur der Bezirk bekannt">Lage ≈</span>':''}${l.own?`<span class="badge own">Eigenes${/facebook\.com|fb\.me/i.test(l.url||'')?' · Facebook':''}</span>`:''}${isNew(l)?'<span class="badge new" title="neu eingestellt oder vom Portal als neu markiert">NEU eingestellt</span>':''}${l.price_before && l.price_before>l.price?'<span class="badge drop">Preis ↓</span>':''}${pCheck(l)?'<span class="badge warnb" title="Ungewöhnlich günstig für die Fläche. Preis beim Anbieter prüfen">Preis prüfen</span>':''}${l.price_list && l.price_list !== l.price ? `<span class="badge fixp" title="Die Suchliste nannte ${fmt(l.price_list)} ₫, übernommen wurde der Preis der Inseratseite">Preis laut Inserat</span>` : ''}${l.gone ? '<span class="badge warnb">nicht mehr online</span>' : ''}</div>
     <button class="fav" data-fav="${esc(l.id)}" aria-label="Merken" aria-pressed="${isFav(l.id)}">${isFav(l.id)?'★':'☆'}</button>
     <div class="body">
       <div class="price">${l.price_max > l.price ? '<small>ab</small> ' : ''}${fmt(l.price)} ₫ <small>/ Monat${e?` · ≈ ${fmt(e)} €`:''}</small></div>
-      <div class="title">${esc(l.title)}</div>
+      <div class="title">${esc(showTitle(l))}</div>${deTitle(l) ? `<div class="otitle" lang="vi">${esc(l.title)}</div>` : ''}
       <div class="srcline">${esc(srcName(l))}${l.kind ? ` · ${esc(l.kind)}` : ''}</div>
       ${(o => o ? `<div class="online ${o.days<=7?'fresh':''}" title="${o.posted?'Einstelldatum beim Anbieter':'Datum, an dem die App das Inserat zuerst gefunden hat'}">🕒 ${esc(o.label)} (${esc(o.ago)})</div>` : '')(onlineInfo(l))}
       <div class="facts">
@@ -472,8 +477,11 @@ async function thMoved(){
   state.thView = {c:[map.getCenter().lat, map.getCenter().lng], z:map.getZoom()}; save();
   const n = TH.countIn(q);
   if(!TH.over(q)){ await TH.ensureTiles(q); }
+  // ein offenes Orts-Fenster (z. B. Gym) bleibt offen: das Öffnen verschiebt die Karte, danach werden die Ebenen neu gebaut
+  const pop = map._popup && map.hasLayer(map._popup) ? {ll: map._popup.getLatLng(), html: map._popup.getContent()} : null;
   if(map.getZoom() >= 10 && await TH.ensurePois(q)){ DATA.pois = TH.poisIn(q); buildPoiLayers(); syncLayers(); }
   else { DATA.pois = []; buildPoiLayers(); syncLayers(); }
+  if(pop && !map._popup?.isOpen?.()) L.popup({autoPan: false}).setLatLng(pop.ll).setContent(pop.html).openOn(map);
   if(DATA.th) render();
 }
 function drawMap(rows){
@@ -613,6 +621,7 @@ function renderInfo(){
       <p>Neu seit dem letzten Lauf: ${fmt(i.new_since_last)} · entfernt: ${fmt(i.removed_since_last)}</p>
       ${Object.keys(pc).length?`<p>Auf der Karte: ${fmt(pc['Moschee'])} Moscheen · ${fmt(pc['Muay Thai'])} Muay Thai und Boxen · ${fmt(pc['Minimarkt'])} Minimärkte · ${fmt(pc['Markt'])} Märkte · ${fmt(pc['Strand'])} Strände · ${fmt(pc['Einkauf'])} Einkauf · ${fmt(pc['Krankenhaus'])} Krankenhäuser</p>`:''}
       <p class="muted">${esc(CITIES.vietnam.note)} Quellen: ${esc(Object.keys(i.sources||{}).join(', '))}. Nicht enthalten: Facebook (verbietet automatisches Auslesen), FazWaz Vietnam, Batdongsan und Nhatot (sperren Programme aus), Alonhadat (weist Abrufe aus Rechenzentren ab). Muaban nennt keine Koordinaten, seine Inserate liegen deshalb in der Mitte ihres Bezirks. Orte aus OpenStreetMap, dort fehlende Orte fehlen auch hier. Minimarkt heißt: Circle K, GS25, FamilyMart, 7-Eleven, WinMart+ und ähnliche Ketten.</p>
+      <p class="muted">Vietnamesische Titel übersetzt die App selbst mit einem Wörterbuch für Mietinserate, ohne fremden Dienst. Sie übersetzt nur Begriffe, die sie sicher kennt (Wohnung, Schlafzimmer, möbliert, Preis). Namen von Straßen, Bezirken und Wohnanlagen bleiben unverändert, das Original steht klein darunter. Die lange Beschreibung übersetzt Google, aber nur, wenn du im Inserat auf „Beschreibung mit Google übersetzen“ tippst.</p>
       <p class="muted">${GYMINFO ? ` Gyms zusätzlich aus Overture Maps (Orte von Meta, Foursquare und Microsoft): ${fmt(GYMINFO.count)}. Bei jedem Gym steht die Sportart (Muay Thai, Kickboxen, Boxen, MMA), abgeleitet aus dem Namen. Diese Einträge können veraltet sein, Lage und Betrieb vor Ort prüfen.` : ''}</p></section>
       <section class="panel"><h2>Inserate je Provinz</h2><div class="tablewrap"><table><tr><th>Provinz</th><th>Inserate</th></tr>${pr}</table></div></section>${kl}${settingsPanel()}`;
     return;
@@ -650,7 +659,7 @@ function shareListing(id){
   const e = eur(l.price), a = ageInfo(l, new Date(DATA.generated)), d = l.dist || {};
   const bits = [`${fmt(l.price)} ₫/Monat${e?` (≈ ${fmt(e)} €)`:''}`, l.size?`${fmt(l.size)} m²`:null, l.beds!=null?`${l.beds} Schlafzimmer`:null, a.label, l.pool?(l.pool==='privat'?'Privatpool':'Pool'):null].filter(Boolean).join(' · ');
   const near = ['Strand','Moschee','Muay Thai'].filter(k=>d[k]).map(k=>`${k==='Muay Thai'?GYM_LABEL:k} ${String(d[k].km).replace('.',',')} km`).join(', ');
-  shareData({ title: l.title, text: `🏠 ${l.title}\n${bits}${near?`\n${near}`:''}\nIn der App: ${APP_URL}${linkOf(l)}`, url: l.url });
+  shareData({ title: showTitle(l), text: `🏠 ${showTitle(l)}\n${bits}${near?`\n${near}`:''}\nIn der App: ${APP_URL}${linkOf(l)}`, url: l.url });
 }
 function shareApp(){ shareData({ title:'Vietnam Wohnen', text:'🏝 Vietnam Wohnen: Mietwohnungen in ganz Vietnam auf einer Karte, täglich aktualisiert', url: APP_URL }); }
 
@@ -688,9 +697,9 @@ function openDetail(id){
   const back = lastGroup ? `<button class="close back" aria-label="Zurück zur Liste">‹ ${lastGroup.length}</button>` : `<button class="close" aria-label="Schließen">✕</button>`;
   $('#detail').innerHTML = `<div class="grab"></div>${back}
     ${gal?`<div class="gallery">${gal}</div>`:''}
-    <h2 id="dTitle">${esc(l.title)}</h2>
+    <h2 id="dTitle">${esc(showTitle(l))}</h2>${deTitle(l) ? `<p class="otitle full" lang="vi">Originaltitel: ${esc(l.title)}</p>` : ''}
     <dl>${[...rows, ...dist, ...sights].map(([k,v,u,w])=>`<dt${/DTV/.test(k)?' class="dtvrow"':''}>${esc(k)}</dt><dd>${esc(v)}${u?` <a class="rlink" href="${esc(u)}" target="_blank" rel="noopener" aria-label="Route vom Objekt zu ${esc(k)} in Google Maps">Route ↗</a>`:''}${w?` <a class="rlink" href="${esc(/^https?:/.test(w[1]) ? w[1] : 'http://' + w[1])}" target="_blank" rel="noopener">${esc(w[0])} ↗</a>`:''}</dd>`).join('')}</dl>
-    ${l.description?`<p class="desc">${esc(fmtDesc(l.description))}</p>`:''}
+    ${l.description?`<p class="desc">${esc(fmtDesc(l.description))}</p>`:''}${VI_TEXT.test(l.description || l.desc || '') ? `<p class="trl"><a class="rlink" href="${esc(gTranslate(l.description || l.desc))}" target="_blank" rel="noopener">Beschreibung mit Google übersetzen ↗</a></p>` : ''}
     <p class="note">${l.own ? 'Von dir eingetragen. Entfernungen sind Schätzungen (Luftlinie × 1,3) ab dem Ort, den du auf der Karte gesetzt hast.'
       : `Angaben aus dem Inserat, nicht vom Vermieter bestätigt. Vor jeder Zahlung besichtigen und Vertrag prüfen. ${l.th && !l.full || l.approx ? 'Entfernungen sind Schätzungen (Luftlinie × 1,3)' : 'Entfernungen: Straßen-km und Fahrzeit (Auto-Profil, Roller ähnlich)'} ab dem Kartenpunkt des Inserats zum nächstgelegenen Ort. Strände nur, wenn ohne Boot erreichbar.`}</p>
     <div class="actions">

@@ -27,7 +27,7 @@ for (const [name, bt] of [['chromium', chromium], ['webkit', webkit]]) {
   await p.screenshot({path: `${OUT}/vn-gyms-list-${name}.png`});
   await p.click('#tabMap'); await p.waitForTimeout(1500);
   await p.evaluate(() => { const g = GYMS.find(g => g.lat > 10.7 && g.lat < 10.85 && g.lng > 106.6 && g.lng < 106.75) || GYMS[0]; map.setView([g.lat, g.lng], 15, {animate: false}); });
-  await p.waitForSelector('.poi', {timeout: 15000}); await p.waitForTimeout(800);
+  await p.waitForSelector('.poi', {timeout: 15000}); await p.waitForLoadState('networkidle'); await p.waitForTimeout(2500);   // Orte laden nach, danach wird die Ebene neu gebaut
   const m = await p.evaluate(() => { const ps = poisForMap().filter(x => x.cat === 'Muay Thai'); let hit; poiLayers['Muay Thai'].eachLayer(l => { hit = hit || l; }); hit.openPopup(); return {n: ps.length, lbl: [...document.querySelectorAll('[data-layer]')].map(x => x.title)}; });
   await p.waitForSelector('.leaflet-popup-content'); await p.waitForTimeout(500);
   const pop = await p.evaluate(() => document.querySelector('.leaflet-popup-content').innerText.replace(/\s+/g, ' '));
